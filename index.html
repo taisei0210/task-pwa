@@ -11,10 +11,12 @@
   :root {
     --bg: #f7f8fa; --card: #fff; --fg: #1a1d21; --sub: #6b7280;
     --line: #e5e7eb; --accent: #1f6feb; --danger: #dc2626; --late: #b45309;
+    --late2bg: rgba(180, 83, 9, .10); --late3bg: rgba(180, 83, 9, .20);
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #0f1115; --card: #171a20; --fg: #e6e8eb; --sub: #9aa1ac;
-            --line: #262b33; --accent: #4c8dff; --late: #f0b429; }
+            --line: #262b33; --accent: #4c8dff; --late: #f0b429;
+            --late2bg: rgba(240, 180, 41, .12); --late3bg: rgba(240, 180, 41, .24); }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
@@ -37,29 +39,48 @@
   .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
   .chip {
     border: 1px solid var(--line); background: transparent; color: var(--sub);
-    border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer;
+    border-radius: 999px; padding: 6px 11px; font-size: 13px; cursor: pointer;
   }
   .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .chip.add { margin-left: auto; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 6px 18px; }
+  /* 入力欄の末尾（「明日」など）から読み取った日付。押してはいないが、こう解釈していると見せる */
+  .chip.auto { border-color: var(--accent); border-style: dashed; color: var(--accent); }
+  .inrow { display: flex; align-items: center; gap: 8px; }
+  .inrow input[type=text] { flex: 1; min-width: 0; }
+  .chip.add { flex: 0 0 auto; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 7px 16px; }
   .chip.add:disabled { opacity: .35; }
-  input[type=date] { border: 1px solid var(--line); background: transparent; color: var(--fg);
-    border-radius: 999px; padding: 5px 10px; font-size: 13px; }
+  /* カレンダーのチップ：見た目はチップ、上に透明な date 入力を重ねる（どこを押してもカレンダーが開く） */
+  .chip.cal { position: relative; display: inline-flex; align-items: center; overflow: hidden; }
+  .chip.cal input[type=date] {
+    position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0;
+    border: 0; padding: 0; margin: 0; cursor: pointer; -webkit-appearance: none; appearance: none;
+  }
+  .chip.cal input[type=date]::-webkit-calendar-picker-indicator {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer;
+  }
   .chip.tsel { -webkit-appearance: none; appearance: none; text-align: center; }
-  .chip.tsel:disabled { opacity: .35; }
+  .chip.tsel:disabled { display: none; }   /* 時刻は日付があるときだけ出す */
   .chip.tsel option { color: var(--fg); background: var(--card); }
+  .chip.danger { margin-left: auto; color: var(--danger); border-color: transparent; }
 
   ul { list-style: none; margin: 0; padding: 0; }
   li {
-    display: flex; align-items: center; gap: 12px; background: var(--card);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: var(--card);
     border: 1px solid var(--line); border-radius: 12px; padding: 14px 14px;
-    margin-bottom: 8px; transition: opacity .18s, transform .18s;
+    margin-bottom: 8px; transition: opacity .16s, transform .16s;
   }
   li.going { opacity: 0; transform: translateX(40px); }
   .tick {
-    flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%;
+    position: relative; flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%;
     border: 2px solid var(--sub); background: transparent; cursor: pointer;
+    transition: background .12s, border-color .12s, transform .12s;
   }
-  .tick:active { background: var(--accent); border-color: var(--accent); }
+  .tick:active { transform: scale(.9); }
+  /* 完了：丸が塗りつぶされてチェックが出る → 横へ消える */
+  .tick.checked { background: var(--accent); border-color: var(--accent); transform: scale(1.08); }
+  .tick.checked::after {
+    content: ''; position: absolute; left: 7px; top: 3px; width: 6px; height: 11px;
+    border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg);
+  }
   .name { flex: 1; font-size: 15px; line-height: 1.4; word-break: break-word; cursor: text; }
   /* 名前をタップすると、その場で入力欄に変わる（あとから名前を変えられる） */
   .nameedit {
@@ -67,24 +88,17 @@
     color: var(--fg); background: transparent; padding: 2px 6px;
     border: 0; border-bottom: 1.5px solid var(--accent); border-radius: 0; outline: none;
   }
-  /* 行の日付：タップすると日付を変えられる（透明な date 入力を上に重ねている） */
-  .whenwrap { position: relative; display: inline-flex; align-items: center; flex: 0 0 auto; }
-  .whenwrap input.rowdate, .whenwrap select.rowtime {
-    position: absolute; left: -6px; right: -4px; top: -12px; bottom: -12px;
-    width: auto; height: auto; opacity: 0; border: 0; padding: 0; margin: 0;
-    background: transparent; cursor: pointer; -webkit-appearance: none; appearance: none;
-  }
-  /* PCのChromeは date 入力の「カレンダー記号」だけが押せる。それを入力欄いっぱいに広げて、どこを押しても開くようにする
-     （Obsidianに埋め込まれた別オリジンの画面では showPicker() が拒否されるので、これが本命） */
-  .whenwrap input.rowdate::-webkit-calendar-picker-indicator {
-    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
-    margin: 0; padding: 0; opacity: 0; cursor: pointer;
-  }
-  .when { font-size: 11px; color: var(--sub); white-space: nowrap;
-    border: 1px dashed transparent; border-radius: 999px; padding: 3px 6px; }
-  .when.late { color: var(--late); }
+  /* 行の右：日付と時刻をまとめた1つのボタン。押すと行の下に変更パネルが開く */
+  .when { flex: 0 0 auto; font: inherit; font-size: 12px; color: var(--sub); white-space: nowrap; cursor: pointer;
+    background: transparent; border: 1px dashed transparent; border-radius: 999px; padding: 4px 9px; }
   .when.nodate { border-color: var(--line); opacity: .75; }
-  .del { border: 0; background: transparent; color: var(--sub); font-size: 17px; cursor: pointer; padding: 4px 2px; }
+  /* 放置の深さ：古いほど濃くする（3日未満／2週間未満／それ以上） */
+  .when.late1 { color: var(--late); }
+  .when.late2 { color: var(--late); background: var(--late2bg); }
+  .when.late3 { color: var(--late); background: var(--late3bg); font-weight: 700; }
+  li.open .when { border-color: var(--accent); border-style: solid; }
+  .panel { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    border-top: 1px solid var(--line); padding-top: 10px; margin-top: -2px; }
 
   .empty { text-align: center; color: var(--sub); padding: 48px 0; font-size: 14px; }
   .later-head {
@@ -118,31 +132,20 @@
 (function () {
   'use strict';
 
-  var K_API = 'tm.api', K_TASKS = 'tm.tasks', K_QUEUE = 'tm.queue', K_DRAFT = 'tm.draft';
+  var K_API = 'tm.api', K_TASKS = 'tm.tasks', K_QUEUE = 'tm.queue';
   var UNDO_MS = 4000;
-  var BUILD = '2026-11-11a';   // 画面下に出る。どの版が動いているかの確認用
+  var BUILD = '2026-12-15a';   // 画面下に出る。どの版が動いているかの確認用
+  var POLL_MS = 60000;         // 開きっぱなしの間、この間隔で一覧を取り直す（スマホで足した分をPCに出すため）
 
-  // localStorage が使えない環境（Obsidian Hearth の既定sandbox等）でも落とさない。使えなければメモリだけで動く
-  var store = (function () {
-    try { localStorage.setItem('tm.probe', '1'); localStorage.removeItem('tm.probe'); return localStorage; }
-    catch (e) {
-      var mem = {};
-      return {
-        getItem: function (k) { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
-        setItem: function (k, v) { mem[k] = String(v); },
-        removeItem: function (k) { delete mem[k]; }
-      };
-    }
-  })();
-
-  var api = store.getItem(K_API) || '';
+  var api = localStorage.getItem(K_API) || '';
   var tasks = load(K_TASKS, []);
   var queue = load(K_QUEUE, []);
   var pickedDate = '';       // 'yyyy-mm-dd' or ''
   var pickedTime = '';       // 'HH:00' or ''（日付を選んだときだけ意味を持つ）
-  var draft = store.getItem(K_DRAFT) || '';            // 入力途中の文字（描き直しで消えないように保持する）
+  var draft = '';            // 入力途中の文字（描き直しで消えないように保持する）
   var editingId = null;      // 名前を編集中の行のID（描き直しても編集状態を保つ）
   var editDraft = '';        // 編集中の名前
+  var openId = null;         // 日付パネルを開いている行のID
   var rendering = false;     // 描き直し中。Chromeは消える直前の入力欄に blur を出すので、それを「確定」と誤認しないため
   var showLater = false;
   var flushTimer = null;
@@ -152,8 +155,8 @@
   var inflight = null;       // 送信中の操作。送信済みの中身を書き換えても届かないので、patch は触らない
 
   // ---------- utils ----------
-  function load(k, d) { try { return JSON.parse(store.getItem(k)) || d; } catch (e) { return d; } }
-  function save(k, v) { try { store.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
+  function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
@@ -201,9 +204,42 @@
   }
   function timeLabel(time) { return time ? Number(time.slice(0, 2)) + '時' : ''; }
 
+  /** a から b まで何日か（'yyyy-mm-dd' 同士） */
+  function dayDiff(a, b) {
+    var pa = a.split('-'), pb = b.split('-');
+    return Math.round((Date.UTC(pb[0], pb[1] - 1, pb[2]) - Date.UTC(pa[0], pa[1] - 1, pa[2])) / 86400000);
+  }
+  function ago(d) {
+    if (d === 1) return '昨日';
+    if (d < 7) return d + '日前';
+    if (d < 30) return Math.floor(d / 7) + '週間前';
+    if (d < 365) return Math.floor(d / 30) + 'か月前';
+    return Math.floor(d / 365) + '年前';
+  }
+  /** 放置の深さ：1＝3日未満、2＝2週間未満、3＝それ以上 */
+  function lateLevel(x) { var d = dayDiff(x.date, today()); return d >= 14 ? 3 : d >= 3 ? 2 : 1; }
+
+  /** 行の右のボタンに出す文字。過ぎたものは「◯日前から」で放置の長さを見せる */
+  function whenLabel(x) {
+    if (!x.date) return '日付';
+    if (isLate(x)) {
+      var d = dayDiff(x.date, today());
+      if (d === 0) return (x.time ? timeLabel(x.time) : '今日') + 'から';
+      return ago(d) + 'から';
+    }
+    return label(x.date) + (x.time ? ' ' + timeLabel(x.time) : '');
+  }
+
+  /** すぐ選べる日付（入力欄とパネルで共通） */
+  function quickDates() { return [['今日', today()], ['明日', addDays(1)], ['来週', addDays(7)]]; }
+  function isQuick(d) { return quickDates().some(function (q) { return q[1] === d; }); }
+
+  /** 今の入力で付く日付：押したチップが優先、なければ末尾の「明日」などから読む */
+  function effDate() { return pickedDate || parseTail(draft).date; }
+
   /** 1時間ごとの選択肢 */
   function hourOptions(sel) {
-    var s = '<option value=""' + (sel ? '' : ' selected') + '>時刻なし</option>';
+    var s = '<option value=""' + (sel ? '' : ' selected') + '>時刻</option>';
     for (var h = 0; h < 24; h++) {
       var v = pad(h) + ':00';
       s += '<option value="' + v + '"' + (sel === v ? ' selected' : '') + '>' + h + '時</option>';
@@ -252,7 +288,7 @@
         // （その変更の送信が終わったら、もう一度取りに行く）
         if (rev !== localRev || queue.length) return;
         if (res && res.ok) {
-          // 中身が変わっていなければ描き直さない（無駄な再描画＝チカチカを避ける）
+          // 変わっていなければ描き直さない（定期取得のたびに画面がちらつかないように）
           var changed = JSON.stringify(res.tasks) !== JSON.stringify(tasks);
           tasks = res.tasks; save(K_TASKS, tasks);
           if (changed) render();
@@ -260,17 +296,27 @@
       }).catch(function () {});
   }
 
+  /** 定期取得・フォーカス時の取得。カレンダーや時刻のプルダウンを開いている最中は描き直すと閉じてしまうので見送る */
+  function poll() {
+    var a = document.activeElement;
+    if (a && (a.id === 'dpick' || a.id === 'tpick' ||
+              (a.classList && (a.classList.contains('rowdate') || a.classList.contains('rowtime'))))) return;
+    pull();
+  }
+
   // ---------- 操作 ----------
   function addTask() {
     var box = document.getElementById('txt');
     var raw = box.value.trim();
     if (!raw) return;
-    var parsed = pickedDate ? { name: raw, date: pickedDate } : parseTail(raw);
-    if (!parsed.name) return;
-    var task = { id: newId(), name: parsed.name, date: parsed.date || '',
-                 time: (pickedDate && parsed.date) ? pickedTime : '' };
+    // 末尾の「明日」などは常に日付として読んで名前から外す。チップを押していればそちらの日付を優先する
+    var parsed = parseTail(raw);
+    var name = parsed.name || (pickedDate ? raw : '');
+    if (!name) return;
+    var date = pickedDate || parsed.date || '';
+    var task = { id: newId(), name: name, date: date, time: date ? pickedTime : '' };
     tasks.push(task); save(K_TASKS, tasks);
-    box.value = ''; draft = ''; try { store.removeItem(K_DRAFT); } catch (e) {} pickedDate = ''; pickedTime = '';
+    box.value = ''; draft = ''; pickedDate = ''; pickedTime = '';
     enqueue({ action: 'add', id: task.id, name: task.name, date: task.date, time: task.time });
     box.focus();
   }
@@ -369,24 +415,33 @@
   }
 
   function row(x, dim) {
-    var late = isLate(x);
-    var dcls = x.date ? (late ? ' late' : '') : ' nodate';
-    return '<li data-id="' + x.id + '">' +
+    var open = openId === x.id;
+    var wcls = 'when' + (!x.date ? ' nodate' : isLate(x) ? ' late' + lateLevel(x) : '');
+    var title = x.date ? x.date + (x.time ? ' ' + timeLabel(x.time) : '') + ' から' : '日付なし（いつでも）';
+    return '<li data-id="' + x.id + '"' + (open ? ' class="open"' : '') + '>' +
       '<button class="tick" data-act="done" aria-label="完了"></button>' +
       (editingId === x.id
         ? '<input type="text" class="nameedit" value="' + esc(editDraft) + '" aria-label="タスク名を変える" enterkeyhint="done">'
         : '<span class="name" data-act="rename"' + (dim ? ' style="opacity:.6"' : '') + '>' + esc(x.name) + '</span>') +
-      '<span class="whenwrap">' +
-        '<span class="when' + dcls + '">' + (x.date ? label(x.date) + (late ? ' から' : '') : '日付') + '</span>' +
-        '<input type="date" class="rowdate" value="' + (x.date || '') + '" aria-label="有効化日を変える">' +
-      '</span>' +
-      // 時刻は日付があるときだけ意味を持つので、日付なしの行には出さない
-      (x.date ? '<span class="whenwrap">' +
-        '<span class="when' + (late ? ' late' : '') + (x.time ? '' : ' nodate') + '">' +
-          (x.time ? timeLabel(x.time) : '時刻') + '</span>' +
-        '<select class="rowtime" aria-label="有効化時刻を変える">' + hourOptions(x.time || '') + '</select>' +
-      '</span>' : '') +
-      '<button class="del" data-act="del" aria-label="削除">×</button></li>';
+      '<button class="' + wcls + '" data-act="when" title="' + esc(title) + '" aria-label="日付を変える">' +
+        esc(whenLabel(x)) + '</button>' +
+      (open ? panel(x) : '') + '</li>';
+  }
+
+  /** 行の下に開く変更パネル：すぐ選べる日付／カレンダー／時刻／日付なし／削除 */
+  function panel(x) {
+    var custom = x.date && !isQuick(x.date);
+    return '<div class="panel">' +
+      quickDates().map(function (q) {
+        return '<button class="chip' + (x.date === q[1] ? ' on' : '') + '" data-act="setdate" data-qd="' + q[1] + '">' + q[0] + '</button>';
+      }).join('') +
+      '<span class="chip cal' + (custom ? ' on' : '') + '">' + (custom ? label(x.date) : '📅 日付') +
+        '<input type="date" class="rowdate" value="' + (x.date || '') + '" aria-label="有効化日を変える"></span>' +
+      // 時刻は日付があるときだけ意味を持つ
+      (x.date ? '<select class="chip tsel rowtime' + (x.time ? ' on' : '') + '" aria-label="有効化時刻を変える">' +
+                  hourOptions(x.time || '') + '</select>' +
+                '<button class="chip" data-act="nodate">日付なし</button>' : '') +
+      '<button class="chip danger" data-act="del">削除</button></div>';
   }
 
   function render() {
@@ -402,13 +457,17 @@
       (pending ? '同期待ち ' + pending : '') + '</span></header>' +
 
       '<div class="composer">' +
-        '<input type="text" id="txt" value="' + esc(draft) + '" placeholder="やること（例：銀行行く 明日）" autocomplete="off" enterkeyhint="done">' +
-        '<div class="chips">' +
-          chip('', 'なし') +
-          '<input type="date" id="dpick" value="' + (pickedDate || '') + '">' +
-          '<select class="chip tsel" id="tpick"' + (pickedDate ? '' : ' disabled') + '>' +
-            hourOptions(pickedTime) + '</select>' +
+        // 1行目＝入力欄と追加、2行目＝日付だけ（追加が折り返して迷子にならないように）
+        '<div class="inrow">' +
+          '<input type="text" id="txt" value="' + esc(draft) + '" placeholder="やること（例：銀行行く 明日）" autocomplete="off" enterkeyhint="done">' +
           '<button class="chip add" id="addBtn">追加</button>' +
+        '</div>' +
+        '<div class="chips">' +
+          quickDates().map(function (q) { return chip(q[1], q[0]); }).join('') +
+          '<span class="chip cal" id="calchip"><span id="callabel">📅</span>' +
+            '<input type="date" id="dpick" value="' + (pickedDate || '') + '" aria-label="日付を選ぶ"></span>' +
+          '<select class="chip tsel" id="tpick"' + (effDate() ? '' : ' disabled') + '>' +
+            hourOptions(pickedTime) + '</select>' +
         '</div>' +
       '</div>' +
 
@@ -430,8 +489,7 @@
   }
 
   function chip(val, text) {
-    return '<button class="chip' + (pickedDate === val ? ' on' : '') +
-           '" data-date="' + val + '">' + text + '</button>';
+    return '<button class="chip" data-date="' + val + '">' + text + '</button>';   // 点灯は syncChips が付ける
   }
 
   function renderSetup(app) {
@@ -444,21 +502,32 @@
     document.getElementById('saveApi').onclick = function () {
       var v = document.getElementById('apiIn').value.trim();
       if (!v) return;
-      api = v; store.setItem(K_API, v); render(); pull();
+      api = v; localStorage.setItem(K_API, v); render(); pull();
     };
   }
 
   /** 日付・時刻の選択状態だけを画面に反映する（描き直さない＝入力中の文字を壊さない） */
   function syncChips() {
-    Array.prototype.forEach.call(document.querySelectorAll('.chip[data-date]'), function (b) {
-      if (b.getAttribute('data-date') === pickedDate) b.classList.add('on');
-      else b.classList.remove('on');
+    // 押したチップは塗りつぶし（on）、末尾の「明日」などから読んだだけなら破線（auto）
+    var eff = effDate(), cls = pickedDate ? 'on' : 'auto';
+    Array.prototype.forEach.call(document.querySelectorAll('.composer .chip[data-date]'), function (b) {
+      var hit = !!eff && b.getAttribute('data-date') === eff;
+      b.classList.toggle('on', hit && cls === 'on');
+      b.classList.toggle('auto', hit && cls === 'auto');
     });
+    var custom = !!eff && !isQuick(eff);
+    var cal = document.getElementById('calchip');
+    if (cal) {
+      cal.classList.toggle('on', custom && cls === 'on');
+      cal.classList.toggle('auto', custom && cls === 'auto');
+      document.getElementById('callabel').textContent = custom ? label(eff) : '📅';
+    }
     var dp = document.getElementById('dpick');
     if (dp && dp.value !== pickedDate) dp.value = pickedDate;
     var tp = document.getElementById('tpick');
     if (tp) {
-      tp.disabled = !pickedDate;      // 時刻は日付とセットでしか意味がない
+      if (!eff) pickedTime = '';      // 時刻は日付とセットでしか意味がない
+      tp.disabled = !eff;
       if (tp.value !== pickedTime) tp.value = pickedTime;
       tp.classList.toggle('on', !!pickedTime);
     }
@@ -466,7 +535,6 @@
 
   function pickDate(v) {
     pickedDate = v;
-    if (!v) pickedTime = '';
     syncChips();
     var txt = document.getElementById('txt');
     txt.focus();
@@ -475,14 +543,20 @@
 
   function bind(hadFocus) {
     var txt = document.getElementById('txt');
-    txt.oninput = function () { draft = txt.value; try { store.setItem(K_DRAFT, draft); } catch (e) {} };
+    txt.oninput = function () { draft = txt.value; syncChips(); };
     txt.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addTask(); } };
     document.getElementById('addBtn').onclick = addTask;
-    document.getElementById('dpick').onchange = function (e) { pickDate(e.target.value); };
+    var dpick = document.getElementById('dpick');
+    dpick.onchange = function (e) { pickDate(e.target.value); };
+    dpick.onclick = function () { if (dpick.showPicker) { try { dpick.showPicker(); } catch (e) {} } };
     document.getElementById('tpick').onchange = function (e) { pickedTime = e.target.value; syncChips(); };
 
-    Array.prototype.forEach.call(document.querySelectorAll('.chip[data-date]'), function (b) {
-      b.onclick = function () { pickDate(b.getAttribute('data-date')); };
+    // もう一度押すと外れる
+    Array.prototype.forEach.call(document.querySelectorAll('.composer .chip[data-date]'), function (b) {
+      b.onclick = function () {
+        var v = b.getAttribute('data-date');
+        pickDate(pickedDate === v ? '' : v);
+      };
     });
 
     Array.prototype.forEach.call(document.querySelectorAll('li'), function (li) {
@@ -501,11 +575,30 @@
         // （Chromeは要素を消す「直前」に blur を出すので document.contains では見分けられない）
         ne.onblur = function () { if (!rendering && document.contains(ne)) commitEdit(); };
       }
-      li.querySelector('[data-act=done]').onclick = function () {
-        li.classList.add('going'); setTimeout(function () { doneTask(id); render(); }, 160);
+      // 完了：丸が塗られる → 横へ消える。Androidは短く震わせる
+      var tick = li.querySelector('[data-act=done]');
+      tick.onclick = function () {
+        if (tick.classList.contains('checked')) return;
+        tick.classList.add('checked');
+        if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
+        setTimeout(function () { li.classList.add('going'); }, 160);
+        setTimeout(function () { if (openId === id) openId = null; doneTask(id); render(); }, 320);
       };
-      li.querySelector('[data-act=del]').onclick = function () {
-        li.classList.add('going'); setTimeout(function () { removeTask(id); render(); }, 160);
+      // 日付ボタン：押すとパネルを開く／もう一度押すと閉じる
+      li.querySelector('[data-act=when]').onclick = function () {
+        if (editingId) commitEdit();
+        openId = openId === id ? null : id;
+        render();
+      };
+      Array.prototype.forEach.call(li.querySelectorAll('[data-act=setdate]'), function (b) {
+        b.onclick = function () { openId = null; patch(id, { date: b.getAttribute('data-qd') }); render(); };
+      });
+      var nd = li.querySelector('[data-act=nodate]');
+      if (nd) nd.onclick = function () { openId = null; patch(id, { date: '' }); render(); };
+      var del = li.querySelector('[data-act=del]');
+      if (del) del.onclick = function () {
+        li.classList.add('going');
+        setTimeout(function () { openId = null; removeTask(id); render(); }, 160);
       };
       var dp = li.querySelector('.rowdate');
       if (dp) {
@@ -522,7 +615,7 @@
 
     document.getElementById('gear').onclick = function () {
       if (confirm('接続先URLを再設定しますか？（タスクは消えません）')) {
-        store.removeItem(K_API); api = ''; render();
+        localStorage.removeItem(K_API); api = ''; render();
       }
     };
 
@@ -531,10 +624,11 @@
     if (editing) {
       editing.focus();
       editing.setSelectionRange(editing.value.length, editing.value.length);
-    } else if (hadFocus || matchMedia('(pointer:fine)').matches) {
+    } else if (!openId && (hadFocus || matchMedia('(pointer:fine)').matches)) {
       txt.focus();
       txt.setSelectionRange(txt.value.length, txt.value.length);
     }
+    syncChips();
   }
 
   // ---------- 起動 ----------
@@ -550,13 +644,22 @@
     if (s !== lastStamp) { lastStamp = s; render(); }
   }, 20000);
 
+  // 開きっぱなし対策：画面に戻ったとき＋見えている間は定期的に取り直す（PCのObsidianのタブは一日中開いている）
+  window.addEventListener('focus', poll);
+  setInterval(function () { if (document.visibilityState === 'visible') poll(); }, POLL_MS);
+
+  // Escape で日付パネルを閉じる（名前の編集中は編集側が Escape を使う）
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && openId && !editingId) { openId = null; render(); }
+  });
+
   window.addEventListener('online', function () { scheduleFlush(200); });
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') { hideUndo(); flush(); }
     else { pull(); }
   });
 
-  try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}   // sandbox内では例外になるので握りつぶす
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
 })();
 </script>
 </body>
