@@ -132,17 +132,30 @@
 (function () {
   'use strict';
 
-  var K_API = 'tm.api', K_TASKS = 'tm.tasks', K_QUEUE = 'tm.queue';
+  var K_API = 'tm.api', K_TASKS = 'tm.tasks', K_QUEUE = 'tm.queue', K_DRAFT = 'tm.draft';
   var UNDO_MS = 4000;
-  var BUILD = '2026-12-15a';   // 画面下に出る。どの版が動いているかの確認用
+  var BUILD = '2026-12-15b';   // 画面下に出る。どの版が動いているかの確認用
   var POLL_MS = 60000;         // 開きっぱなしの間、この間隔で一覧を取り直す（スマホで足した分をPCに出すため）
 
-  var api = localStorage.getItem(K_API) || '';
+  // localStorage が使えない環境（iframe の sandbox 等）でも落とさない。使えなければメモリだけで動く（2026-11-11）
+  var store = (function () {
+    try { localStorage.setItem('tm.probe', '1'); localStorage.removeItem('tm.probe'); return localStorage; }
+    catch (e) {
+      var mem = {};
+      return {
+        getItem: function (k) { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+        setItem: function (k, v) { mem[k] = String(v); },
+        removeItem: function (k) { delete mem[k]; }
+      };
+    }
+  })();
+
+  var api = store.getItem(K_API) || '';
   var tasks = load(K_TASKS, []);
   var queue = load(K_QUEUE, []);
   var pickedDate = '';       // 'yyyy-mm-dd' or ''
   var pickedTime = '';       // 'HH:00' or ''（日付を選んだときだけ意味を持つ）
-  var draft = '';            // 入力途中の文字（描き直しで消えないように保持する）
+  var draft = store.getItem(K_DRAFT) || '';   // 入力途中の文字（描き直し・開き直しでも消えないように保持する）
   var editingId = null;      // 名前を編集中の行のID（描き直しても編集状態を保つ）
   var editDraft = '';        // 編集中の名前
   var openId = null;         // 日付パネルを開いている行のID
@@ -155,8 +168,8 @@
   var inflight = null;       // 送信中の操作。送信済みの中身を書き換えても届かないので、patch は触らない
 
   // ---------- utils ----------
-  function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
-  function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+  function load(k, d) { try { return JSON.parse(store.getItem(k)) || d; } catch (e) { return d; } }
+  function save(k, v) { try { store.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
@@ -316,7 +329,7 @@
     var date = pickedDate || parsed.date || '';
     var task = { id: newId(), name: name, date: date, time: date ? pickedTime : '' };
     tasks.push(task); save(K_TASKS, tasks);
-    box.value = ''; draft = ''; pickedDate = ''; pickedTime = '';
+    box.value = ''; draft = ''; try { store.removeItem(K_DRAFT); } catch (e) {} pickedDate = ''; pickedTime = '';
     enqueue({ action: 'add', id: task.id, name: task.name, date: task.date, time: task.time });
     box.focus();
   }
@@ -502,7 +515,7 @@
     document.getElementById('saveApi').onclick = function () {
       var v = document.getElementById('apiIn').value.trim();
       if (!v) return;
-      api = v; localStorage.setItem(K_API, v); render(); pull();
+      api = v; store.setItem(K_API, v); render(); pull();
     };
   }
 
@@ -543,7 +556,7 @@
 
   function bind(hadFocus) {
     var txt = document.getElementById('txt');
-    txt.oninput = function () { draft = txt.value; syncChips(); };
+    txt.oninput = function () { draft = txt.value; try { store.setItem(K_DRAFT, draft); } catch (e) {} syncChips(); };
     txt.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addTask(); } };
     document.getElementById('addBtn').onclick = addTask;
     var dpick = document.getElementById('dpick');
@@ -615,7 +628,7 @@
 
     document.getElementById('gear').onclick = function () {
       if (confirm('接続先URLを再設定しますか？（タスクは消えません）')) {
-        localStorage.removeItem(K_API); api = ''; render();
+        store.removeItem(K_API); api = ''; render();
       }
     };
 
@@ -659,7 +672,7 @@
     else { pull(); }
   });
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}   // sandbox内では例外になるので握りつぶす
 })();
 </script>
 </body>
