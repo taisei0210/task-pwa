@@ -134,8 +134,8 @@
 
   var K_API = 'tm.api', K_TASKS = 'tm.tasks', K_QUEUE = 'tm.queue', K_DRAFT = 'tm.draft';
   var UNDO_MS = 4000;
-  var BUILD = '2026-12-15c';   // 画面下に出る。どの版が動いているかの確認用
-  var POLL_MS = 60000;         // 開きっぱなしの間、この間隔で一覧を取り直す（スマホで足した分をPCに出すため）
+  var BUILD = '2026-12-15d';   // 画面下に出る。どの版が動いているかの確認用
+  var POLL_MS = 15000;         // 開きっぱなしの間、この間隔で一覧を取り直す（スマホで足した分をPCに出すため）
 
   // localStorage が使えない環境（iframe の sandbox 等）でも落とさない。使えなければメモリだけで動く（2026-11-11）
   var store = (function () {
@@ -165,6 +165,7 @@
   var undoTimer = null;
   var pendingUndo = null;
   var localRev = 0;          // 端末側で変更するたびに増やす。取得中に変更があったら、その取得結果は古いので捨てる
+  var composing = false;     // 日本語変換の途中。描き直すと変換が途切れるので、裏の取得結果は次の回に回す
   var inflight = null;       // 送信中の操作。送信済みの中身を書き換えても届かないので、patch は触らない
 
   // ---------- utils ----------
@@ -261,7 +262,7 @@
   }
 
   // ---------- 同期 ----------
-  function enqueue(op) { localRev++; queue.push(op); save(K_QUEUE, queue); scheduleFlush(UNDO_MS); }
+  function enqueue(op, ms) { localRev++; queue.push(op); save(K_QUEUE, queue); scheduleFlush(ms === undefined ? UNDO_MS : ms); }
 
   function scheduleFlush(ms) {
     clearTimeout(flushTimer);
@@ -278,7 +279,9 @@
       if (res && res.ok) {
         var i = queue.indexOf(op);
         if (i >= 0) { queue.splice(i, 1); save(K_QUEUE, queue); }
-        if (queue.length) flush(); else { render(); pull(); }
+        syncBadge();                      // 全体は描き直さない（次のタスクを打っている最中に入力欄を作り直さないため）
+        if (!queue.length) pull();
+        else if (!pendingUndo) flush();   // 取り消しできる間は続けて送らない（予約済みのタイマーが送る）
       } else { scheduleFlush(15000); }
     }).catch(function () { inflight = null; scheduleFlush(15000); });
   }
@@ -299,7 +302,7 @@
       .then(function (res) {
         // 取得中に追加・修正・完了した分はサーバーにまだ無い。上書きすると一瞬消えるので捨てる
         // （その変更の送信が終わったら、もう一度取りに行く）
-        if (rev !== localRev || queue.length) return;
+        if (rev !== localRev || queue.length || composing) return;
         if (res && res.ok) {
           // 変わっていなければ描き直さない（定期取得のたびに画面がちらつかないように）
           var changed = JSON.stringify(res.tasks) !== JSON.stringify(tasks);
@@ -330,7 +333,8 @@
     var task = { id: newId(), name: name, date: date, time: date ? pickedTime : '' };
     tasks.push(task); save(K_TASKS, tasks);
     box.value = ''; draft = ''; try { store.removeItem(K_DRAFT); } catch (e) {} pickedDate = ''; pickedTime = '';
-    enqueue({ action: 'add', id: task.id, name: task.name, date: task.date, time: task.time });
+    // 追加は取り消しがないのですぐ送る。ただし直前の完了・削除がまだ取り消せる間は、一緒に送ってしまわないよう待つ
+    enqueue({ action: 'add', id: task.id, name: task.name, date: task.date, time: task.time }, pendingUndo ? UNDO_MS : 0);
     box.focus();
   }
 
@@ -457,7 +461,16 @@
       '<button class="chip danger" data-act="del">削除</button></div>';
   }
 
+  /** 右上の「同期待ち」だけを更新する */
+  function syncBadge() {
+    var el = document.querySelector('header .sync');
+    if (!el) return;
+    el.classList.toggle('pending', !!queue.length);
+    el.textContent = queue.length ? '同期待ち ' + queue.length : '';
+  }
+
   function render() {
+    composing = false;         // 入力欄を作り直すと compositionend が来ないことがある
     var app = document.getElementById('app');
     if (!api) { renderSetup(app); return; }
 
@@ -661,6 +674,9 @@
   // 開きっぱなし対策：画面に戻ったとき＋見えている間は定期的に取り直す（PCのObsidianのタブは一日中開いている）
   window.addEventListener('focus', poll);
   setInterval(function () { if (document.visibilityState === 'visible') poll(); }, POLL_MS);
+
+  document.addEventListener('compositionstart', function () { composing = true; });
+  document.addEventListener('compositionend', function () { composing = false; });
 
   // Escape で日付パネルを閉じる（名前の編集中は編集側が Escape を使う）
   document.addEventListener('keydown', function (e) {
