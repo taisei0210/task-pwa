@@ -134,7 +134,7 @@
 
   var K_API = 'tm.api', K_TASKS = 'tm.tasks', K_QUEUE = 'tm.queue', K_DRAFT = 'tm.draft';
   var UNDO_MS = 4000;
-  var BUILD = '2026-12-15d';   // 画面下に出る。どの版が動いているかの確認用
+  var BUILD = '2026-12-25a';   // 画面下に出る。どの版が動いているかの確認用
   var POLL_MS = 15000;         // 開きっぱなしの間、この間隔で一覧を取り直す（スマホで足した分をPCに出すため）
 
   // localStorage が使えない環境（iframe の sandbox 等）でも落とさない。使えなければメモリだけで動く（2026-11-11）
@@ -628,12 +628,13 @@
       };
       var dp = li.querySelector('.rowdate');
       if (dp) {
-        dp.onchange = function () { patch(id, { date: dp.value }); };
+        // 今日・明日・来週と同じく、選んだら閉じる（時刻も付けたいときは日付ボタンでもう一度開く）
+        dp.onchange = function () { openId = null; patch(id, { date: dp.value }); render(); };
         // PCのChromeは入力欄を押しただけではカレンダーが開かないので明示的に開く
         dp.onclick = function () { if (dp.showPicker) { try { dp.showPicker(); } catch (e) {} } };
       }
       var tp = li.querySelector('.rowtime');
-      // 時刻を選んだら用は済むのでパネルを閉じる（カレンダーで日付を選んだときは、続けて時刻を選べるよう開いたまま）
+      // 時刻を選んだら用は済むのでパネルを閉じる
       if (tp) tp.onchange = function () { openId = null; patch(id, { time: tp.value }); render(); };
     });
 
